@@ -1,0 +1,6 @@
+platform: kaggle
+threads: 4
+data_root: /kaggle/working/data
+output_root: /kaggle/working/outputs
+gpu_quota_h_per_week: 30
+session_h: 12

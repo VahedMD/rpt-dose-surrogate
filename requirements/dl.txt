@@ -1,0 +1,4 @@
+# DL stack — on Kaggle/Colab USE PREINSTALLED torch (Colab: py3.12/torch2.8). Do not reinstall.
+torch>=2.4
+monai>=1.3
+einops>=0.7

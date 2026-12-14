@@ -1,0 +1,5 @@
+platform: colab
+threads: 2
+data_root: /content/data
+output_root: /content/outputs
+session_h: 12

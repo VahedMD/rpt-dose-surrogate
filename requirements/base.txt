@@ -1,0 +1,11 @@
+numpy>=1.26,<3
+scipy>=1.11
+pyyaml>=6
+tqdm>=4.66
+pandas>=2.0
+pyarrow>=14
+h5py>=3.10
+nibabel>=5.2
+huggingface_hub>=0.24
+matplotlib>=3.8
+rich>=13

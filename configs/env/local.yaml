@@ -1,0 +1,4 @@
+platform: local
+threads: 4
+data_root: data
+output_root: outputs

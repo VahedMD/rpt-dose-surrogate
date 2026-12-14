@@ -1,0 +1,11 @@
+isotope: Lu177
+ion: {Z: 71, A: 177}
+mode: analog_ion
+physics_list: G4EmStandardPhysics_option4
+enable_decay: true
+production_cut_ct_mm: 1.0
+voxel_navigation: nested
+primaries: 200000
+seed: 12345
+phantom: {n: 64, vox_mm: 3.0, lesion_r: 6}
+dose_actor: {dose: true, dose_uncertainty: true, dose_squared: true}
