@@ -1,8 +1,6 @@
-# rptdose v0.1.4 | src/rptdose/mc/gate_seed.py | file v0.1.4 | SPDX-License-Identifier: MIT
-"""WP1 seed. v0.1.4: run() launches a FRESH OS interpreter (subprocess/exec) per run.
-Why: opengate start_new_process uses fork on Linux, which inherits the parent's
-SimulationEngine singleton -> child fatal. exec gives a clean process every time.
---in-process runs in the current interpreter (use only in a fresh process / single-run CLI)."""
+# rptdose v0.2.0 | src/rptdose/mc/gate_seed.py | file v0.2.0 | SPDX-License-Identifier: MIT
+"""GATE10 Lu-177 voxel dosimetry. v0.2.0: accept precomputed HU/activity maps (--hu/--act)
+so the batch runner can supply a phantom+activity basis. Fresh-interpreter subprocess per run."""
 import argparse, time, pathlib, json, os, sys, subprocess
 import numpy as np
 from ..data.io import write_mhd, read_mhd
@@ -27,7 +25,7 @@ def _find(out, *names):
     if c: return c[0]
     raise FileNotFoundError(f"No dose output in {out}; looked for {names}")
 
-def _run_in_process(out, primaries, threads, seed, n, vox_mm):
+def _in_process(out, primaries, threads, seed, n, vox_mm, hu_path=None, act_path=None):
     import opengate as gate
     from opengate.utility import g4_units, get_data_folder
     from opengate.image import get_translation_between_images_center, read_image_info
@@ -35,18 +33,24 @@ def _run_in_process(out, primaries, threads, seed, n, vox_mm):
         from opengate.geometry.materials import HounsfieldUnit_to_material
     except Exception:
         HounsfieldUnit_to_material = None
-
     out = pathlib.Path(out); out.mkdir(parents=True, exist_ok=True)
-    hu, act, lesion, meta = generate(n=n, vox_mm=vox_mm, seed=seed)
-    write_mhd(out / "phantom.mhd", hu, [vox_mm] * 3)
-    write_mhd(out / "activity.mhd", act, [vox_mm] * 3)
+
+    if hu_path and act_path:
+        hu, _ = read_mhd(hu_path); act, _ = read_mhd(act_path)
+        n = hu.shape[0]; meta = {"n": n, "vox_mm": vox_mm, "source": "precomputed"}
+        write_mhd(out / "phantom.mhd", hu, [vox_mm] * 3)
+        write_mhd(out / "activity.mhd", act, [vox_mm] * 3)
+    else:
+        hu, act, _, meta = generate(n=n, vox_mm=vox_mm, seed=seed)
+        write_mhd(out / "phantom.mhd", hu, [vox_mm] * 3)
+        write_mhd(out / "activity.mhd", act, [vox_mm] * 3)
+    lesion = act >= 0.5 * float(act.max())   # hot-region mask for reporting
 
     mm = g4_units.mm; m = g4_units.m; keV = g4_units.keV; s = g4_units.s; gcm3 = g4_units.g_cm3
     sim = gate.Simulation()
     sim.random_seed = int(seed); sim.number_of_threads = int(threads)
     sim.visu = False; sim.progress_bar = True; sim.output_dir = str(out)
     sim.world.size = [1 * m, 1 * m, 1 * m]; sim.world.material = "G4_AIR"
-
     ct = sim.add_volume("Image", "ct"); ct.image = str(out / "phantom.mhd"); ct.material = "G4_AIR"
     if HounsfieldUnit_to_material is not None:
         try:
@@ -69,7 +73,6 @@ def _run_in_process(out, primaries, threads, seed, n, vox_mm):
     src.number_of_primaries = int(primaries); src.direction.type = "iso"
     src.position.translation = get_translation_between_images_center(
         str(out / "phantom.mhd"), str(out / "activity.mhd"))
-
     sim.physics_manager.physics_list_name = "G4EmStandardPhysics_option4"
     sim.physics_manager.enable_decay = True
     sim.physics_manager.set_production_cut("world", "all", 1 * m)
@@ -92,8 +95,8 @@ def _run_in_process(out, primaries, threads, seed, n, vox_mm):
     u, _ = read_mhd(_find(out, "output_dose_uncertainty.mhd", "dose_dose_uncertainty.mhd"))
     res = {"runtime_s": dt, "primaries": int(primaries),
            "primaries_per_s": primaries / dt if dt > 0 else None,
-           "lesion_mean_dose": float(d[lesion].mean()),
-           "lesion_median_rel_unc": float(np.median(u[lesion])),
+           "lesion_mean_dose": float(d[lesion].mean()) if lesion.any() else None,
+           "lesion_median_rel_unc": float(np.median(u[lesion])) if lesion.any() else None,
            "max_rel_unc": float(np.nanmax(u)),
            "threads": int(threads), "seed": int(seed), "mode": "in_process",
            "env": report(), "meta": meta}
@@ -101,35 +104,37 @@ def _run_in_process(out, primaries, threads, seed, n, vox_mm):
     np.savez_compressed(out / "seed_result.npz", dose=d, unc=u, hu=hu, act=act, lesion=lesion)
     return res
 
-def _run_fresh_process(out, primaries, threads, seed, n, vox_mm):
+def _fresh(out, primaries, threads, seed, n, vox_mm, hu_path=None, act_path=None):
     out = pathlib.Path(out)
-    src_dir = pathlib.Path(__file__).resolve().parents[2]   # .../src
-    env = dict(os.environ)
-    env["PYTHONPATH"] = str(src_dir) + os.pathsep + env.get("PYTHONPATH", "")
-    cmd = [sys.executable, "-m", "rptdose.mc.gate_seed",
-           "--out", str(out), "--primaries", str(int(primaries)),
-           "--threads", str(int(threads)), "--seed", str(int(seed)),
-           "--n", str(int(n)), "--vox-mm", str(float(vox_mm)), "--in-process"]
-    subprocess.run(cmd, env=env, check=True)   # fresh interpreter -> no inherited engine
+    src_dir = pathlib.Path(__file__).resolve().parents[2]
+    env = dict(os.environ); env["PYTHONPATH"] = str(src_dir) + os.pathsep + env.get("PYTHONPATH", "")
+    cmd = [sys.executable, "-m", "rptdose.mc.gate_seed", "--out", str(out),
+           "--primaries", str(int(primaries)), "--threads", str(int(threads)),
+           "--seed", str(int(seed)), "--n", str(int(n)), "--vox-mm", str(float(vox_mm)), "--in-process"]
+    if hu_path: cmd += ["--hu", str(hu_path)]
+    if act_path: cmd += ["--act", str(act_path)]
+    subprocess.run(cmd, env=env, check=True)
     return json.loads((out / "seed_result.json").read_text())
 
 def run(out="outputs/seed", primaries=200_000, threads=4, seed=12345, n=64, vox_mm=3.0,
-        new_process=True):
+        new_process=True, hu_path=None, act_path=None):
     if new_process:
-        return _run_fresh_process(out, primaries, threads, seed, n, vox_mm)
-    return _run_in_process(out, primaries, threads, seed, n, vox_mm)
+        return _fresh(out, primaries, threads, seed, n, vox_mm, hu_path, act_path)
+    return _in_process(out, primaries, threads, seed, n, vox_mm, hu_path, act_path)
 
 def main(argv=None):
-    ap = argparse.ArgumentParser(description="rptdose WP1 GATE10 Lu-177 seed (v0.1.4)")
+    ap = argparse.ArgumentParser(description="rptdose GATE10 Lu-177 voxel dosimetry (v0.2.0)")
     ap.add_argument("--out", default="outputs/seed")
     ap.add_argument("--primaries", type=int, default=200_000)
     ap.add_argument("--threads", type=int, default=4)
     ap.add_argument("--seed", type=int, default=12345)
     ap.add_argument("--n", type=int, default=64)
     ap.add_argument("--vox-mm", type=float, default=3.0)
-    ap.add_argument("--in-process", action="store_true", help="run in current interpreter (fresh process only)")
+    ap.add_argument("--hu", default=None); ap.add_argument("--act", default=None)
+    ap.add_argument("--in-process", action="store_true")
     a = ap.parse_args(argv)
-    res = run(a.out, a.primaries, a.threads, a.seed, a.n, a.vox_mm, new_process=not a.in_process)
+    res = run(a.out, a.primaries, a.threads, a.seed, a.n, a.vox_mm,
+              new_process=not a.in_process, hu_path=a.hu, act_path=a.act)
     print(json.dumps({k: res[k] for k in
           ("runtime_s", "primaries_per_s", "lesion_mean_dose", "lesion_median_rel_unc")}, indent=2))
 

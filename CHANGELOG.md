@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.2.1] - 2026-12-10
+- Fix: maps.phantom() returns (hu, meta); runner/test unpack corrected (was 3-vs-4 tuple).
+
+## [0.2.0] - 2026-12-10
+- WP1 batch: maps.py (phantom+activity basis), runner.py (manifest-driven, session-resumable,
+  fresh-interpreter per map, time-budgeted). gate_seed accepts --hu/--act. Kaggle batch notebook.
+
 ## [0.1.4] - 2026-12-10
 - run() now uses a fresh OS interpreter (subprocess/exec) instead of opengate fork,
   avoiding inherited SimulationEngine singleton in notebooks. --in-process for fresh CLI.
