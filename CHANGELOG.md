@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.3] - 2026-12-10
+- Fix: phantom slabs/lesion scale with n (was hardcoded for n=64; test n=32 failed).
+
+## [0.1.2] - 2026-12-10
+- Run GATE in a fresh subprocess (start_new_process=True) -> repeated notebook runs allowed.
+- Includes v0.1.1 fixes: MET_DOUBLE reader, version-safe params, output discovery.
+
 ## [0.1.1] - 2026-12-10
 - Fix: read_mhd honors ElementType (GATE writes MET_DOUBLE) + byte order/compression.
 - Fix: version-safe optional params (voxel_navigation, dose_squared); robust output discovery.
