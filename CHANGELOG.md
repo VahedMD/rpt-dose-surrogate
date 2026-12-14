@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.1.4] - 2026-12-10
+- run() now uses a fresh OS interpreter (subprocess/exec) instead of opengate fork,
+  avoiding inherited SimulationEngine singleton in notebooks. --in-process for fresh CLI.
+
 ## [0.1.3] - 2026-12-10
 - Fix: phantom slabs/lesion scale with n (was hardcoded for n=64; test n=32 failed).
 
