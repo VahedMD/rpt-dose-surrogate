@@ -1,12 +1,37 @@
-# rptdose v0.1.0 | src/rptdose/mc/gate_seed.py | file v0.1.0 | SPDX-License-Identifier: MIT
+# rptdose v0.1.1 | src/rptdose/mc/gate_seed.py | file v0.1.1 | SPDX-License-Identifier: MIT
 """WP1 seed: voxelized phantom + Lu-177 VoxelSource + DoseActor(dose+uncertainty).
-API patterns verified against opengate/contrib/dose/doserate.py and official docs.
-opengate is imported lazily so tests/CI run without GATE."""
+v0.1.1: version-safe optional params (voxel_navigation/dose_squared); robust output discovery;
+reader honors MET_DOUBLE. opengate imported lazily (CI-safe)."""
 import argparse, time, pathlib, json
 import numpy as np
 from ..data.io import write_mhd, read_mhd
 from ..mc.phantom import generate
 from ..env import report
+
+def _try_set(obj, name, value):
+    """Set only if the installed opengate version knows this parameter (avoids typo warnings)."""
+    ui = getattr(obj, "user_info", None)
+    if ui is not None:
+        try:
+            if name in ui:
+                setattr(obj, name, value)
+        except Exception:
+            pass
+        return
+    try:
+        setattr(obj, name, value)
+    except Exception:
+        pass
+
+def _find(out, *names):
+    for n in names:
+        p = out / n
+        if p.exists():
+            return p
+    cands = sorted(out.glob("*dose.mhd"))
+    if cands:
+        return cands[0]
+    raise FileNotFoundError(f"No dose output in {out}; looked for {names}")
 
 def run(out="outputs/seed", primaries=200_000, threads=4, seed=12345, n=64, vox_mm=3.0):
     import opengate as gate
@@ -48,7 +73,7 @@ def run(out="outputs/seed", primaries=200_000, threads=4, seed=12345, n=64, vox_
         ct.voxel_materials = [[-2000, -500, "G4_AIR"], [-500, 100, "G4_WATER"],
                               [100, 3000, "G4_BONE_COMPACT_ICRU"]]
     ct.dump_label_image = str(out / "labels.mhd")
-    ct.voxel_navigation = "nested"
+    _try_set(ct, "voxel_navigation", "nested")   # only on versions that support it
 
     src = sim.add_source("VoxelSource", "vox")
     src.attached_to = "ct"
@@ -77,14 +102,15 @@ def run(out="outputs/seed", primaries=200_000, threads=4, seed=12345, n=64, vox_
     dose.output_filename = "output.mhd"
     dose.dose.active = True
     dose.dose_uncertainty.active = True
-    dose.dose_squared.active = True
+    if hasattr(dose, "dose_squared"):
+        dose.dose_squared.active = True
     stats = sim.add_actor("SimulationStatisticsActor", "stats")
     stats.track_types_flag = True
     stats.output_filename = "stats.txt"
 
     t0 = time.time(); sim.run(); dt = time.time() - t0
-    d, _ = read_mhd(out / "output_dose.mhd")
-    u, _ = read_mhd(out / "output_dose_uncertainty.mhd")
+    d, _ = read_mhd(_find(out, "output_dose.mhd", "dose_dose.mhd"))
+    u, _ = read_mhd(_find(out, "output_dose_uncertainty.mhd", "dose_dose_uncertainty.mhd"))
     res = {"runtime_s": dt, "primaries": int(primaries),
            "primaries_per_s": primaries / dt if dt > 0 else None,
            "lesion_mean_dose": float(d[lesion].mean()),
@@ -96,7 +122,7 @@ def run(out="outputs/seed", primaries=200_000, threads=4, seed=12345, n=64, vox_
     return res
 
 def main(argv=None):
-    ap = argparse.ArgumentParser(description="rptdose WP1 GATE10 Lu-177 seed")
+    ap = argparse.ArgumentParser(description="rptdose WP1 GATE10 Lu-177 seed (v0.1.1)")
     ap.add_argument("--out", default="outputs/seed")
     ap.add_argument("--primaries", type=int, default=200_000)
     ap.add_argument("--threads", type=int, default=4)
