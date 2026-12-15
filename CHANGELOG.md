@@ -1,5 +1,10 @@
 # Changelog
 
+## [0.2.5] - 2026-12-10
+- CONSOLIDATION: full mutually-consistent MC engine (manifest/runner/maps/gate_seed) so patch
+  ordering cannot cause mismatches. runner.populate has shard/num_shards + migrate_from_single.
+- Notebook 03 force-syncs repo to GitHub (fetch+reset) and purges cached rptdose modules.
+
 ## [0.2.4] - 2026-12-10
 - Option B waste-free: migrate_from_single() splits the serial run into shards, preserving
   done status + copying outputs. Notebook 03 self-migrates when the single-DB output is attached.

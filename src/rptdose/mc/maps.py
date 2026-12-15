@@ -1,7 +1,5 @@
-# rptdose v0.2.1 | src/rptdose/mc/maps.py | file v0.2.1 | SPDX-License-Identifier: MIT
-"""Phantom variants + activity basis for the superposition data engine (WP1).
-v0.2.1: phantom() returns (hu, meta) only — activity is supplied separately by the runner.
-Deterministic per (phantom_id, map_id). Lu-177 base maps; multi-isotope added later."""
+# rptdose v0.2.5 | src/rptdose/mc/maps.py | file v0.2.5 | SPDX-License-Identifier: MIT
+"""Phantom variants + activity basis (WP1). phantom() returns (hu, meta). Deterministic."""
 import hashlib
 import numpy as np
 from .phantom import generate
@@ -11,7 +9,6 @@ def _seed(*parts):
     return int(h[:8], 16)
 
 def phantom(phantom_id, n=64, vox_mm=3.0):
-    """Return (hu, meta). Geometry only; default activity/lesion from generate() are discarded."""
     hu, _act, _lesion, meta = generate(n=n, vox_mm=vox_mm, seed=_seed("phantom", phantom_id))
     return hu, meta
 

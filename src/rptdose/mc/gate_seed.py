@@ -1,6 +1,6 @@
-# rptdose v0.2.0 | src/rptdose/mc/gate_seed.py | file v0.2.0 | SPDX-License-Identifier: MIT
-"""GATE10 Lu-177 voxel dosimetry. v0.2.0: accept precomputed HU/activity maps (--hu/--act)
-so the batch runner can supply a phantom+activity basis. Fresh-interpreter subprocess per run."""
+# rptdose v0.2.5 | src/rptdose/mc/gate_seed.py | file v0.2.5 | SPDX-License-Identifier: MIT
+"""GATE10 Lu-177 voxel dosimetry. Accepts precomputed HU/activity (--hu/--act).
+Fresh-interpreter subprocess per run (GATE one-engine-per-process)."""
 import argparse, time, pathlib, json, os, sys, subprocess
 import numpy as np
 from ..data.io import write_mhd, read_mhd
@@ -34,17 +34,14 @@ def _in_process(out, primaries, threads, seed, n, vox_mm, hu_path=None, act_path
     except Exception:
         HounsfieldUnit_to_material = None
     out = pathlib.Path(out); out.mkdir(parents=True, exist_ok=True)
-
     if hu_path and act_path:
         hu, _ = read_mhd(hu_path); act, _ = read_mhd(act_path)
         n = hu.shape[0]; meta = {"n": n, "vox_mm": vox_mm, "source": "precomputed"}
-        write_mhd(out / "phantom.mhd", hu, [vox_mm] * 3)
-        write_mhd(out / "activity.mhd", act, [vox_mm] * 3)
     else:
         hu, act, _, meta = generate(n=n, vox_mm=vox_mm, seed=seed)
-        write_mhd(out / "phantom.mhd", hu, [vox_mm] * 3)
-        write_mhd(out / "activity.mhd", act, [vox_mm] * 3)
-    lesion = act >= 0.5 * float(act.max())   # hot-region mask for reporting
+    write_mhd(out / "phantom.mhd", hu, [vox_mm] * 3)
+    write_mhd(out / "activity.mhd", act, [vox_mm] * 3)
+    lesion = act >= 0.5 * float(act.max())
 
     mm = g4_units.mm; m = g4_units.m; keV = g4_units.keV; s = g4_units.s; gcm3 = g4_units.g_cm3
     sim = gate.Simulation()
@@ -123,7 +120,7 @@ def run(out="outputs/seed", primaries=200_000, threads=4, seed=12345, n=64, vox_
     return _in_process(out, primaries, threads, seed, n, vox_mm, hu_path, act_path)
 
 def main(argv=None):
-    ap = argparse.ArgumentParser(description="rptdose GATE10 Lu-177 voxel dosimetry (v0.2.0)")
+    ap = argparse.ArgumentParser(description="rptdose GATE10 Lu-177 voxel dosimetry (v0.2.5)")
     ap.add_argument("--out", default="outputs/seed")
     ap.add_argument("--primaries", type=int, default=200_000)
     ap.add_argument("--threads", type=int, default=4)
