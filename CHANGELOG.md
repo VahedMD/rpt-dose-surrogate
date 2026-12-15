@@ -1,5 +1,10 @@
 # Changelog
 
+## [0.2.3] - 2026-12-10
+- Resume fix: restore_outputs.py copies attached Input Dataset outputs -> /kaggle/working/outputs
+  so populate() sees the existing DB and resumes. status.py fixes subprocess sys.path.
+- Notebooks 02/03 updated: restore cell + repo-script status (no inline -c import).
+
 ## [0.2.1] - 2026-12-10
 - Fix: maps.phantom() returns (hu, meta); runner/test unpack corrected (was 3-vs-4 tuple).
 
