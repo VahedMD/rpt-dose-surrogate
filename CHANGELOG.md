@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.2.6] - 2026-12-10
+- Fix: Geant4 rejects seed 0 -> populate uses 1000*p+j+1 and gate_seed clamps random_seed>=1.
+- run_batch requeues 'failed' maps on start so the seed-0 map retries. Physics warning is benign.
+
 ## [0.2.5] - 2026-12-10
 - CONSOLIDATION: full mutually-consistent MC engine (manifest/runner/maps/gate_seed) so patch
   ordering cannot cause mismatches. runner.populate has shard/num_shards + migrate_from_single.

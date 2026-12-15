@@ -1,6 +1,6 @@
-# rptdose v0.2.5 | src/rptdose/mc/gate_seed.py | file v0.2.5 | SPDX-License-Identifier: MIT
+# rptdose v0.2.6 | src/rptdose/mc/gate_seed.py | file v0.2.6 | SPDX-License-Identifier: MIT
 """GATE10 Lu-177 voxel dosimetry. Accepts precomputed HU/activity (--hu/--act).
-Fresh-interpreter subprocess per run (GATE one-engine-per-process)."""
+Fresh-interpreter subprocess per run. v0.2.6: random_seed clamped >=1 (Geant4 rejects seed 0)."""
 import argparse, time, pathlib, json, os, sys, subprocess
 import numpy as np
 from ..data.io import write_mhd, read_mhd
@@ -45,7 +45,8 @@ def _in_process(out, primaries, threads, seed, n, vox_mm, hu_path=None, act_path
 
     mm = g4_units.mm; m = g4_units.m; keV = g4_units.keV; s = g4_units.s; gcm3 = g4_units.g_cm3
     sim = gate.Simulation()
-    sim.random_seed = int(seed); sim.number_of_threads = int(threads)
+    sim.random_seed = max(1, int(seed))     # Geant4 setTheSeed requires nonzero
+    sim.number_of_threads = int(threads)
     sim.visu = False; sim.progress_bar = True; sim.output_dir = str(out)
     sim.world.size = [1 * m, 1 * m, 1 * m]; sim.world.material = "G4_AIR"
     ct = sim.add_volume("Image", "ct"); ct.image = str(out / "phantom.mhd"); ct.material = "G4_AIR"
@@ -120,7 +121,7 @@ def run(out="outputs/seed", primaries=200_000, threads=4, seed=12345, n=64, vox_
     return _in_process(out, primaries, threads, seed, n, vox_mm, hu_path, act_path)
 
 def main(argv=None):
-    ap = argparse.ArgumentParser(description="rptdose GATE10 Lu-177 voxel dosimetry (v0.2.5)")
+    ap = argparse.ArgumentParser(description="rptdose GATE10 Lu-177 voxel dosimetry (v0.2.6)")
     ap.add_argument("--out", default="outputs/seed")
     ap.add_argument("--primaries", type=int, default=200_000)
     ap.add_argument("--threads", type=int, default=4)

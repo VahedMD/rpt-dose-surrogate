@@ -1,6 +1,6 @@
-# rptdose v0.2.5 | src/rptdose/mc/runner.py | file v0.2.5 | SPDX-License-Identifier: MIT
+# rptdose v0.2.6 | src/rptdose/mc/runner.py | file v0.2.6 | SPDX-License-Identifier: MIT
 """Manifest-driven, session-resumable, shardable MC batch runner (WP1).
-Fresh interpreter per map; atomic claim; requeue stale 'running'; migrate from serial run."""
+v0.2.6: nonzero seeds (1000*p+j+1); requeue 'failed' maps on start so fixed bugs retry."""
 import argparse, time, pathlib, json
 from ..manifest import connect, add_run, claim_next, requeue_running, set_status
 from ..mc import maps
@@ -15,13 +15,12 @@ def populate(db, phantoms, k=30, n=64, primaries=2_000_000, isotope="Lu177",
             continue
         pid = f"p{p:03d}"
         for j in range(k):
-            add_run(con, pid, f"m{j:03d}", isotope, seed=1000 * p + j,
+            add_run(con, pid, f"m{j:03d}", isotope, seed=1000 * p + j + 1,   # >=1 (Geant4 rejects 0)
                     primaries=primaries, notes=f"n={n};shard={shard}/{num_shards}")
             added += 1
     return added
 
 def migrate_from_single(single_db, single_out, shard_db, shard_out, shard, num_shards):
-    """One-time: split a single-DB run into this shard, preserving done status + copying outputs."""
     import sqlite3, shutil
     single_out = pathlib.Path(single_out); shard_out = pathlib.Path(shard_out)
     shard_out.mkdir(parents=True, exist_ok=True)
@@ -49,7 +48,10 @@ def run_batch(db, out_root="outputs/batch", threads=4, budget_h=10.0, n=64, vox_
     out_root = pathlib.Path(out_root); out_root.mkdir(parents=True, exist_ok=True)
     con = connect(db)
     rq = requeue_running(con)
-    if rq: print(f"requeued {rq} stale 'running' maps from a previous session")
+    if rq: print(f"requeued {rq} stale 'running' maps")
+    fq = con.execute("UPDATE runs SET status='pending' WHERE status='failed'").rowcount
+    con.commit()
+    if fq: print(f"requeued {fq} 'failed' maps (will retry)")
     t0 = time.time(); budget_s = budget_h * 3600; done = 0
     while True:
         if time.time() - t0 > budget_s:
@@ -78,7 +80,7 @@ def run_batch(db, out_root="outputs/batch", threads=4, budget_h=10.0, n=64, vox_
     return done
 
 def main(argv=None):
-    ap = argparse.ArgumentParser(description="rptdose MC batch runner (v0.2.5)")
+    ap = argparse.ArgumentParser(description="rptdose MC batch runner (v0.2.6)")
     ap.add_argument("cmd", choices=["populate", "run", "status"])
     ap.add_argument("--db", default="data/manifests/mc.sqlite")
     ap.add_argument("--phantoms", type=int, default=20); ap.add_argument("--k", type=int, default=30)
