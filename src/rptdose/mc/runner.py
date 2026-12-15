@@ -50,6 +50,33 @@ def run_batch(db, out_root="outputs/batch", threads=4, budget_h=10.0, n=64, vox_
     print(f"Batch finished: {done} maps this session.")
     return done
 
+def migrate_from_single(single_db, single_out, shard_db, shard_out, shard, num_shards):
+    """One-time: split a single-DB run into this shard, preserving done status + copying outputs.
+    Avoids redoing completed maps when switching from serial (02) to parallel (03)."""
+    import sqlite3, shutil
+    single_out = pathlib.Path(single_out); shard_out = pathlib.Path(shard_out)
+    shard_out.mkdir(parents=True, exist_ok=True)
+    src = sqlite3.connect(single_db); dst = connect(shard_db)
+    n_rows = 0; n_copied = 0
+    for row in src.execute("SELECT phantom_id,map_id,isotope,seed,primaries,status,out_dir,"
+                           "runtime_s,created_at,notes FROM runs"):
+        pid = row[0]
+        try: p = int(pid[1:])
+        except Exception: continue
+        if p % num_shards != shard: continue
+        if dst.execute("SELECT 1 FROM runs WHERE phantom_id=? AND map_id=?", (pid, row[1])).fetchone():
+            continue
+        dst.execute("INSERT INTO runs(phantom_id,map_id,isotope,seed,primaries,status,out_dir,"
+                    "runtime_s,created_at,notes) VALUES(?,?,?,?,?,?,?,?,?,?)", row)
+        n_rows += 1
+        sdir = single_out / pid / row[1]; ddir = shard_out / pid / row[1]
+        if sdir.exists() and not ddir.exists():
+            shutil.copytree(sdir, ddir); n_copied += 1
+    dst.commit(); src.close()
+    print(f"migrated shard {shard}/{num_shards}: {n_rows} rows, {n_copied} output dirs")
+    return n_rows
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description="rptdose MC batch runner (v0.2.0)")
     ap.add_argument("cmd", choices=["populate", "run", "status"])

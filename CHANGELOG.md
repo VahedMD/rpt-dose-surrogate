@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.2.4] - 2026-12-10
+- Option B waste-free: migrate_from_single() splits the serial run into shards, preserving
+  done status + copying outputs. Notebook 03 self-migrates when the single-DB output is attached.
+
 ## [0.2.3] - 2026-12-10
 - Resume fix: restore_outputs.py copies attached Input Dataset outputs -> /kaggle/working/outputs
   so populate() sees the existing DB and resumes. status.py fixes subprocess sys.path.
