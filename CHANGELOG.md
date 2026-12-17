@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.4.0] - 2026-12-15
+- WP2: baselines core (LDM/DVK/het-DVK + metrics), qc_dataset.py, make_kernel.py (reuses gate_seed),
+  run_baselines.py (pilot --limit), tests. Additive; engine untouched.
+
 ## [0.3.0] - 2026-12-15
 - Portable dataset: consolidate_dataset.py gathers 600 maps into one root with RELATIVE out_dir;
   data/dataset.py resolves maps against a configurable data_root (local/Kaggle/Zenodo).
