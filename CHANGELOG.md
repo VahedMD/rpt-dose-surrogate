@@ -1,5 +1,10 @@
 # Changelog
 
+## [0.4.1] - 2026-12-15
+- Course-correction: pilot was noise-dominated (14% hot) AND hot-mask missed interfaces.
+  Added interface/anatomical masks, interface-stress activity, high-stat anchor runner (shardable),
+  stratified anchor evaluation. Base 2e6 maps remain valid for training via superposition.
+
 ## [0.4.0] - 2026-12-15
 - WP2: baselines core (LDM/DVK/het-DVK + metrics), qc_dataset.py, make_kernel.py (reuses gate_seed),
   run_baselines.py (pilot --limit), tests. Additive; engine untouched.
