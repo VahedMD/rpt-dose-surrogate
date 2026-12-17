@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.3.0] - 2026-12-15
+- Portable dataset: consolidate_dataset.py gathers 600 maps into one root with RELATIVE out_dir;
+  data/dataset.py resolves maps against a configurable data_root (local/Kaggle/Zenodo).
+
+## [0.2.8] - 2026-12-15
+- Fix test_shard logic: claim two, mark one done, leave one running so requeue_running==1.
+  (requeue_running was correct; the test never left a running row.) No production change.
+
+## [0.2.7] - 2026-12-15
+- Restore merge_shards.py + test_shard.py (originally in skipped v0.2.2). Merge dedups by
+  (phantom,map), writes index.json, warns if any maps are not 'done'.
+
 ## [0.2.6] - 2026-12-10
 - Fix: Geant4 rejects seed 0 -> populate uses 1000*p+j+1 and gate_seed clamps random_seed>=1.
 - run_batch requeues 'failed' maps on start so the seed-0 map retries. Physics warning is benign.

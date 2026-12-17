@@ -15,6 +15,7 @@ data/raw/*
 data/external/*
 data/interim/*
 data/processed/*
+outputs/rptdose_dataset_v0.3.0/*
 outputs/
 *.mhd
 *.raw
