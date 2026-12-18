@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.4.2] - 2026-12-15
+- Credible heterogeneity baseline: medium-specific kernels (water/lung/bone) + multiple-VSV
+  (density-binned convolution, Lee 2018). make_kernel --medium; eval_anchors includes mvsv.
+
 ## [0.4.1] - 2026-12-15
 - Course-correction: pilot was noise-dominated (14% hot) AND hot-mask missed interfaces.
   Added interface/anatomical masks, interface-stress activity, high-stat anchor runner (shardable),

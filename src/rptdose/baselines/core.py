@@ -1,9 +1,6 @@
-# rptdose v0.4.0 | src/rptdose/baselines/core.py | file v0.4.0 | SPDX-License-Identifier: MIT
-"""WP2 baselines + metrics (pure Python/NumPy/SciPy; no GATE needed at inference).
-Conventions: activity maps are relative; decays(i)=primaries*a(i)/sum(a). Dose in Gy.
-LDM: local deposition of charged-particle energy (E_local~0.147 MeV/decay for Lu-177).
-DVK: FFT convolution with a water kernel (Gy/decay). het-DVK: first-order target-density scaling.
-Density: analytic HU->rho approximation of the Schneider map (documented approximation)."""
+# rptdose v0.4.2 | src/rptdose/baselines/core.py | file v0.4.2 | SPDX-License-Identifier: MIT
+"""WP2 baselines + metrics. Adds multiple-VSV (medium-specific kernels, Lee 2018) as the
+credible heterogeneity baseline. Dose in Gy; decays(i)=primaries*a(i)/sum(a)."""
 import numpy as np
 from scipy.signal import fftconvolve
 
@@ -20,7 +17,7 @@ def decays_from_activity(act, primaries):
 
 def ldm_dose(act, hu, primaries, vox_mm, E_local_MeV=0.147):
     dec = decays_from_activity(act, primaries)
-    rho = density_from_hu(hu); V = (vox_mm / 10.0) ** 3      # cm3
+    rho = density_from_hu(hu); V = (vox_mm / 10.0) ** 3
     mass_kg = rho * V / 1000.0
     return dec * E_local_MeV * MEV_TO_J / np.maximum(mass_kg, 1e-12)
 
@@ -33,13 +30,23 @@ def crop_kernel(kernel, half=15):
     return kp[lo[0]:hi[0], lo[1]:hi[1], lo[2]:hi[2]]
 
 def dvk_dose(act, kernel, primaries):
-    dec = decays_from_activity(act, primaries)
-    return fftconvolve(dec, crop_kernel(kernel), mode="same")
+    return fftconvolve(decays_from_activity(act, primaries), crop_kernel(kernel), mode="same")
 
 def het_dvk_dose(act, kernel, primaries, hu):
-    d = dvk_dose(act, kernel, primaries)
-    rho = density_from_hu(hu)
-    return d * (1.0 / np.maximum(rho, 1e-6))     # rho_water=1; first-order target-density scaling
+    return dvk_dose(act, kernel, primaries) * (1.0 / np.maximum(density_from_hu(hu), 1e-6))
+
+def multivsv_dose(act, kernels, primaries, hu):
+    """Credible heterogeneity baseline: density-binned convolution with MEDIUM-SPECIFIC kernels.
+    kernels: {'lung':arr,'soft':arr,'bone':arr} (Gy/decay, each MC-simulated in that medium)."""
+    from ..eval.masks import tissue_masks
+    dec = decays_from_activity(act, primaries)
+    dose = np.zeros_like(dec)
+    for medium, mask in tissue_masks(hu).items():
+        if not mask.any(): continue
+        k = kernels.get(medium, kernels["soft"])
+        conv = fftconvolve(dec, crop_kernel(k), mode="same")
+        dose[mask] = conv[mask]
+    return dose
 
 def rel_error(pred, ref, mask=None, eps=1e-12):
     p = np.asarray(pred, float); r = np.asarray(ref, float)
@@ -52,4 +59,4 @@ def mean_bias(pred, ref, mask=None, eps=1e-12):
     return (p[m].mean() - r[m].mean()) / max(r[m].mean(), eps)
 
 def dvh_metric(dose, mask, q):
-    return float(np.percentile(np.asarray(dose)[mask], 100 - q))   # Dq
+    return float(np.percentile(np.asarray(dose)[mask], 100 - q))
