@@ -1,0 +1,15 @@
+data_root: /path/to/rptdose_dataset_v0.3.0
+out: outputs/surrogate_v0.5.0
+val: 3
+test: 3
+split_seed: 0
+k: 6                 # maps composed per sample (noise ~1/sqrt(k))
+train_samples: 256
+val_samples: 32
+batch: 1
+epochs: 40
+lr: 0.0002
+base: 16
+dropout: 0.1
+dose_scale: 1.0e10
+ckpt_every: 50

@@ -1,5 +1,15 @@
 # Changelog
 
+## [0.5.0] - 2026-12-15
+- WP3: superposition loader (per-decay space, phantom splits), noise-aware 3D U-Net (aleatoric head
+  + MC-dropout), heteroscedastic NLL with known MC label variance, AMP+checkpoint/resume training.
+  Frozen TOST margins recorded in PROTOCOL. Torch tests auto-skip in CI.
+
+## [0.4.3] - 2026-12-15
+- G1 PIVOT (pre-authorized): mvsv at/near noise floor -> accuracy-superiority NOT defensible.
+  Headline -> calibrated UQ + failure detection (Axis A) + open benchmark (Axis C); accuracy=EQUIVALENCE.
+  Added region_noise_floor.py; PROTOCOL amended (H1 equivalence, H2/H3 UQ primary, H4 benchmark).
+
 ## [0.4.2] - 2026-12-15
 - Credible heterogeneity baseline: medium-specific kernels (water/lung/bone) + multiple-VSV
   (density-binned convolution, Lee 2018). make_kernel --medium; eval_anchors includes mvsv.
