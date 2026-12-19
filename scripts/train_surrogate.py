@@ -1,5 +1,5 @@
-# rptdose v0.5.1 | scripts/train_surrogate.py | file v0.5.1 | SPDX-License-Identifier: MIT
-"""WP3 training v0.5.1: MSE warm-up -> beta-NLL, dose-weighted, grad-clip, lower lr.
+# rptdose v0.5.2 | scripts/train_surrogate.py | file v0.5.2 | SPDX-License-Identifier: MIT
+"""WP3 training v0.5.2: selectable loss (mse mean-stage | beta_nll), val diagnostics (pred/target mean).
 AMP + checkpoint/resume. Usage: python scripts/train_surrogate.py --config configs/train/unet3d.yaml [--resume]"""
 import argparse, json, pathlib, sys, time
 import numpy as np
@@ -39,7 +39,7 @@ def main():
     model = UNet3D(base=cfg["base"], dropout=cfg["dropout"]).to(dev)
     opt = torch.optim.AdamW(model.parameters(), lr=cfg["lr"])
     scaler = torch.amp.GradScaler("cuda", enabled=amp)
-    warm = cfg.get("warmup_epochs", 8); beta = cfg.get("beta", 0.5)
+    loss_kind = cfg.get("loss", "mse"); beta = cfg.get("beta", 0.5)
     e0 = 0; step = 0; best = 1e9; ck = out / "ckpt.pt"
     if a.resume and ck.exists():
         c = torch.load(ck, map_location=dev); model.load_state_dict(c["model"]); opt.load_state_dict(c["opt"])
@@ -51,22 +51,25 @@ def main():
             opt.zero_grad()
             with torch.amp.autocast("cuda", enabled=amp):
                 mean, lv = model(x)
-                loss = mse_dose_weighted(mean, y) if ep < warm else beta_nll(mean, lv, y, lu, beta)
+                loss = mse_dose_weighted(mean, y) if loss_kind == "mse" else beta_nll(mean, lv, y, lu, beta)
             scaler.scale(loss).backward()
             scaler.unscale_(opt); torch.nn.utils.clip_grad_norm_(model.parameters(), 1.0)
             scaler.step(opt); scaler.update(); step += 1
             if step % cfg["ckpt_every"] == 0:
                 torch.save({"model": model.state_dict(), "opt": opt.state_dict(), "epoch": ep,
                             "step": step, "best": best, "cfg": cfg}, ck)
-        model.eval(); errs = []
+        model.eval(); errs = []; pm = []; tm = []
         with torch.no_grad():
             for x, y, lu in vl:
                 mean, _ = model(x.to(dev)); p = mean.cpu().numpy(); t = y.numpy()
                 hot = x[:, 1:2].numpy() >= 0.5 * x[:, 1:2].numpy().max()
                 m = hot & (t > 0.05 * t.max())
-                if m.any(): errs.append(float(np.median(np.abs((p[m] - t[m]) / t[m]))))
+                if m.any():
+                    errs.append(float(np.median(np.abs((p[m] - t[m]) / t[m]))))
+                    pm.append(float(p[m].mean())); tm.append(float(t[m].mean()))
         ve = float(np.median(errs)) if errs else None
-        print(f"epoch {ep} loss {loss.item():.4f} val_hot_relerr {ve} ({time.time()-t0:.0f}s)")
+        pmm = float(np.mean(pm)) if pm else float("nan"); tmm = float(np.mean(tm)) if tm else float("nan")
+        print(f"epoch {ep} loss {loss.item():.4f} val_hot_relerr {ve} pred_mean {pmm:.3f} tgt_mean {tmm:.3f} ({time.time()-t0:.0f}s)")
         if ve is not None and ve < best:
             best = ve; torch.save({"model": model.state_dict(), "cfg": cfg}, out / "best.pt")
         torch.save({"model": model.state_dict(), "opt": opt.state_dict(), "epoch": ep,

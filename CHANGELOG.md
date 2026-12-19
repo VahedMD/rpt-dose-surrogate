@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.5.2] - 2026-12-16
+- Decouple mean from variance: loss selectable (mse mean-stage default), stabilized hyperparams
+  (lr5e-5, batch2, epochs100, samples1024, dropout0). Added diagnose_surrogate.py + val pred/target means.
+
 ## [0.5.1] - 2026-12-16
 - Fix WP3 heteroscedastic-NLL variance collapse (loss pinned ~-5) + unstable mean (18-500% hot err):
   beta-NLL (Seitzer) + dose-weighted reduction + MSE warm-up + grad-clip + lr 1e-4 + base 32.
