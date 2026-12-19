@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.5.1] - 2026-12-16
+- Fix WP3 heteroscedastic-NLL variance collapse (loss pinned ~-5) + unstable mean (18-500% hot err):
+  beta-NLL (Seitzer) + dose-weighted reduction + MSE warm-up + grad-clip + lr 1e-4 + base 32.
+
 ## [0.5.0] - 2026-12-15
 - WP3: superposition loader (per-decay space, phantom splits), noise-aware 3D U-Net (aleatoric head
   + MC-dropout), heteroscedastic NLL with known MC label variance, AMP+checkpoint/resume training.

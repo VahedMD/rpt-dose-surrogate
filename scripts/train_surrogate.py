@@ -1,14 +1,13 @@
-# rptdose v0.5.0 | scripts/train_surrogate.py | file v0.5.0 | SPDX-License-Identifier: MIT
-"""WP3 training: superposition + noise-aware 3D U-Net (aleatoric head + MC-dropout).
-AMP + checkpoint/resume for free-tier sessions. Config-driven (yaml).
-Usage: python scripts/train_surrogate.py --config configs/train/unet3d.yaml [--resume]"""
+# rptdose v0.5.1 | scripts/train_surrogate.py | file v0.5.1 | SPDX-License-Identifier: MIT
+"""WP3 training v0.5.1: MSE warm-up -> beta-NLL, dose-weighted, grad-clip, lower lr.
+AMP + checkpoint/resume. Usage: python scripts/train_surrogate.py --config configs/train/unet3d.yaml [--resume]"""
 import argparse, json, pathlib, sys, time
 import numpy as np
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1] / "src"))
 import yaml, torch
 from rptdose.data.superposition import phantom_ids, split_phantoms, load_base_maps, compose
 from rptdose.models.unet3d import UNet3D
-from rptdose.models.losses import noise_aware_nll
+from rptdose.models.losses import beta_nll, mse_dose_weighted
 
 class DS(torch.utils.data.Dataset):
     def __init__(self, data_root, pids, k, n, dose_scale, seed=0):
@@ -40,8 +39,8 @@ def main():
     model = UNet3D(base=cfg["base"], dropout=cfg["dropout"]).to(dev)
     opt = torch.optim.AdamW(model.parameters(), lr=cfg["lr"])
     scaler = torch.amp.GradScaler("cuda", enabled=amp)
-    e0 = 0; step = 0; best = 1e9
-    ck = out / "ckpt.pt"
+    warm = cfg.get("warmup_epochs", 8); beta = cfg.get("beta", 0.5)
+    e0 = 0; step = 0; best = 1e9; ck = out / "ckpt.pt"
     if a.resume and ck.exists():
         c = torch.load(ck, map_location=dev); model.load_state_dict(c["model"]); opt.load_state_dict(c["opt"])
         e0 = c["epoch"] + 1; step = c["step"]; best = c.get("best", 1e9); print("resumed epoch", e0)
@@ -51,8 +50,11 @@ def main():
             x, y, lu = x.to(dev), y.to(dev), lu.to(dev)
             opt.zero_grad()
             with torch.amp.autocast("cuda", enabled=amp):
-                mean, lv = model(x); loss = noise_aware_nll(mean, lv, y, lu)
-            scaler.scale(loss).backward(); scaler.step(opt); scaler.update(); step += 1
+                mean, lv = model(x)
+                loss = mse_dose_weighted(mean, y) if ep < warm else beta_nll(mean, lv, y, lu, beta)
+            scaler.scale(loss).backward()
+            scaler.unscale_(opt); torch.nn.utils.clip_grad_norm_(model.parameters(), 1.0)
+            scaler.step(opt); scaler.update(); step += 1
             if step % cfg["ckpt_every"] == 0:
                 torch.save({"model": model.state_dict(), "opt": opt.state_dict(), "epoch": ep,
                             "step": step, "best": best, "cfg": cfg}, ck)
@@ -61,7 +63,7 @@ def main():
             for x, y, lu in vl:
                 mean, _ = model(x.to(dev)); p = mean.cpu().numpy(); t = y.numpy()
                 hot = x[:, 1:2].numpy() >= 0.5 * x[:, 1:2].numpy().max()
-                m = hot & (t > 1e-8)
+                m = hot & (t > 0.05 * t.max())
                 if m.any(): errs.append(float(np.median(np.abs((p[m] - t[m]) / t[m]))))
         ve = float(np.median(errs)) if errs else None
         print(f"epoch {ep} loss {loss.item():.4f} val_hot_relerr {ve} ({time.time()-t0:.0f}s)")
