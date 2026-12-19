@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.5.3] - 2026-12-16
+- FIX target scaling: dose_scale=auto (hot dose_per_decay*scale~1). Previous 1e10 gave ~1e-3 targets
+  -> MSE~1e-6 vanishing gradients -> mean stuck at 160-250% rel-err. lr back to 1e-4.
+
 ## [0.5.2] - 2026-12-16
 - Decouple mean from variance: loss selectable (mse mean-stage default), stabilized hyperparams
   (lr5e-5, batch2, epochs100, samples1024, dropout0). Added diagnose_surrogate.py + val pred/target means.

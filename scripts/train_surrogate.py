@@ -1,11 +1,12 @@
-# rptdose v0.5.2 | scripts/train_surrogate.py | file v0.5.2 | SPDX-License-Identifier: MIT
-"""WP3 training v0.5.2: selectable loss (mse mean-stage | beta_nll), val diagnostics (pred/target mean).
+# rptdose v0.5.3 | scripts/train_surrogate.py | file v0.5.3 | SPDX-License-Identifier: MIT
+"""WP3 training v0.5.3: auto dose-scale (O(1) targets), selectable loss, val diagnostics.
 AMP + checkpoint/resume. Usage: python scripts/train_surrogate.py --config configs/train/unet3d.yaml [--resume]"""
 import argparse, json, pathlib, sys, time
 import numpy as np
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1] / "src"))
 import yaml, torch
-from rptdose.data.superposition import phantom_ids, split_phantoms, load_base_maps, compose
+from rptdose.data.superposition import (phantom_ids, split_phantoms, load_base_maps, compose,
+                                       compute_dose_scale)
 from rptdose.models.unet3d import UNet3D
 from rptdose.models.losses import beta_nll, mse_dose_weighted
 
@@ -32,6 +33,10 @@ def main():
     out = pathlib.Path(cfg["out"]); out.mkdir(parents=True, exist_ok=True)
     ids = phantom_ids(cfg["data_root"]); split = split_phantoms(ids, cfg["val"], cfg["test"], cfg.get("split_seed", 0))
     (out / "split.json").write_text(json.dumps(split, indent=2))
+    if isinstance(cfg["dose_scale"], str) and cfg["dose_scale"] == "auto":
+        cfg["dose_scale"] = compute_dose_scale(cfg["data_root"], split["train"], cfg["k"])
+        print("resolved dose_scale:", cfg["dose_scale"])
+    (out / "config_resolved.json").write_text(json.dumps(cfg, indent=2))
     tr = DS(cfg["data_root"], split["train"], cfg["k"], cfg["train_samples"], cfg["dose_scale"])
     va = DS(cfg["data_root"], split["val"], cfg["k"], cfg["val_samples"], cfg["dose_scale"], seed=10**6)
     dl = torch.utils.data.DataLoader(tr, batch_size=cfg["batch"], shuffle=True, num_workers=0)
@@ -69,7 +74,7 @@ def main():
                     pm.append(float(p[m].mean())); tm.append(float(t[m].mean()))
         ve = float(np.median(errs)) if errs else None
         pmm = float(np.mean(pm)) if pm else float("nan"); tmm = float(np.mean(tm)) if tm else float("nan")
-        print(f"epoch {ep} loss {loss.item():.4f} val_hot_relerr {ve} pred_mean {pmm:.3f} tgt_mean {tmm:.3f} ({time.time()-t0:.0f}s)")
+        print(f"epoch {ep} loss {loss.item():.4f} val_hot_relerr {ve} pred_mean {pmm:.4g} tgt_mean {tmm:.4g} ({time.time()-t0:.0f}s)")
         if ve is not None and ve < best:
             best = ve; torch.save({"model": model.state_dict(), "cfg": cfg}, out / "best.pt")
         torch.save({"model": model.state_dict(), "opt": opt.state_dict(), "epoch": ep,

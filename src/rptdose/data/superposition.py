@@ -1,7 +1,5 @@
-# rptdose v0.5.0 | src/rptdose/data/superposition.py | file v0.5.0 | SPDX-License-Identifier: MIT
-"""Superposition data engine: compose K base maps into exact training samples in DOSE-PER-DECAY space.
-Linearity: dose and variance add; composing K maps reduces effective relative noise ~1/sqrt(K).
-Phantom-level splits prevent leakage. Pure NumPy (no torch/GATE)."""
+# rptdose v0.5.3 | src/rptdose/data/superposition.py | file v0.5.3 | SPDX-License-Identifier: MIT
+"""Superposition data engine (per-decay space) + auto dose-scale normalization."""
 import numpy as np
 from .dataset import load_map, iter_maps
 
@@ -33,3 +31,16 @@ def compose(maps, k, rng):
         f += c[j] * ai; d += c[j] * dper; var += (c[j] * sper) ** 2
     rel = np.sqrt(var) / np.maximum(d, 1e-30)
     return {"hu": hu, "act_frac": f, "dose_per_decay": d, "rel_unc": rel}
+
+def compute_dose_scale(data_root, pids, k, n_probe=6):
+    """Return scale so hot-region dose_per_decay * scale ~ 1 (fixes vanishing-gradient MSE)."""
+    vals = []
+    for pid in list(pids)[:4]:
+        maps = load_base_maps(data_root, pid)
+        for j in range(n_probe):
+            s = compose(maps, k, np.random.default_rng(1000 + j))
+            hot = s["act_frac"] >= 0.5 * s["act_frac"].max()
+            d = s["dose_per_decay"][hot]; d = d[d > 0]
+            if d.size: vals.append(float(np.median(d)))
+    med = float(np.median(vals)) if vals else 1e-12
+    return 1.0 / max(med, 1e-30)
