@@ -1,5 +1,10 @@
 # Changelog
 
+## [0.5.4] - 2026-12-16
+- PRE-FLIGHT target-scale guard + AUTO-CORRECT (config overrides can no longer cause tiny targets).
+- --smoke (3 epochs/32 samples) for 2-min validation. Physics: positivity softplus + optional
+  energy-conservation penalty (energy_weight). Loss printed with 6 decimals.
+
 ## [0.5.3] - 2026-12-16
 - FIX target scaling: dose_scale=auto (hot dose_per_decay*scale~1). Previous 1e10 gave ~1e-3 targets
   -> MSE~1e-6 vanishing gradients -> mean stuck at 160-250% rel-err. lr back to 1e-4.
