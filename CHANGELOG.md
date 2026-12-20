@@ -1,5 +1,10 @@
 # Changelog
 
+## [0.5.5] - 2026-12-16
+- WP3 CONVERGED (tgt_mean 1.344, pred 1.34, val_hot_relerr ~5.9% stable = composed-label noise floor).
+- Fix diagnose: use config_resolved.json (numeric dose_scale) + positivity.
+- Add eval_surrogate_anchors.py (G1 test, LEAKAGE GUARD by split) and run_anchors --phantoms.
+
 ## [0.5.4] - 2026-12-16
 - PRE-FLIGHT target-scale guard + AUTO-CORRECT (config overrides can no longer cause tiny targets).
 - --smoke (3 epochs/32 samples) for 2-min validation. Physics: positivity softplus + optional

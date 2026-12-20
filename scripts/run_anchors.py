@@ -1,40 +1,39 @@
-# rptdose v0.4.1 | scripts/run_anchors.py | file v0.4.1 | SPDX-License-Identifier: MIT
-"""Generate HIGH-STAT interface-stress anchor maps for validation (shardable, resumable).
-Default 5e7 primaries -> ~2.8% hot noise (vs 14% at 2e6). Writes a mini-dataset (maps/ + anchors.sqlite).
-Usage: python scripts/run_anchors.py --out outputs/anchors --primaries 50000000 \
-         --num-phantoms 10 --maps-per-phantom 1 --shard 0 --num-shards 4 --budget-h 10"""
-import argparse, time, pathlib, sys, json
+# rptdose v0.5.5 | scripts/run_anchors.py | file v0.5.5 | SPDX-License-Identifier: MIT
+"""Generate HIGH-STAT interface-stress anchors. v0.5.5: --phantoms targets specific phantom IDs
+(e.g. the held-out test phantoms) so evaluation has no train/test leakage.
+Usage: python scripts/run_anchors.py --out outputs/anchors_test --phantoms p010,p013,p017 \
+         --maps-per-phantom 3 --primaries 50000000 --shard 0 --num-shards 3"""
+import argparse, time, pathlib, sys
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1] / "src"))
 from rptdose.manifest import connect, add_run, claim_next, requeue_running, set_status
 from rptdose.mc.stress import stress_activity
 from rptdose.mc.gate_seed import run as run_map
 from rptdose.data.io import write_mhd
 
-def populate(db, num_phantoms, maps_per, primaries, shard, num_shards):
-    con = connect(db); added = 0
-    for p in range(num_phantoms):
-        if p % num_shards != shard: continue
-        pid = f"p{p:03d}"
-        for j in range(maps_per):
-            add_run(con, pid, f"s{j:03d}", "Lu177", seed=900000 + 1000 * p + j + 1,
-                    primaries=primaries, notes="anchor;stress")
-            added += 1
-    return added
-
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--out", default="outputs/anchors"); ap.add_argument("--primaries", type=int, default=50_000_000)
-    ap.add_argument("--num-phantoms", type=int, default=10); ap.add_argument("--maps-per-phantom", type=int, default=1)
+    ap.add_argument("--phantoms", default=""); ap.add_argument("--num-phantoms", type=int, default=10)
+    ap.add_argument("--maps-per-phantom", type=int, default=1)
     ap.add_argument("--shard", type=int, default=0); ap.add_argument("--num-shards", type=int, default=1)
     ap.add_argument("--threads", type=int, default=4); ap.add_argument("--budget-h", type=float, default=10.0)
     ap.add_argument("--n", type=int, default=64); ap.add_argument("--vox", type=float, default=3.0)
     a = ap.parse_args()
+    plist = ([s.strip() for s in a.phantoms.split(",") if s.strip()] if a.phantoms
+             else [f"p{i:03d}" for i in range(a.num_phantoms)])
+    mine = [p for i, p in enumerate(plist) if i % a.num_shards == a.shard]
     root = pathlib.Path(a.out); root.mkdir(parents=True, exist_ok=True)
     db = root / "anchors.sqlite"
-    if not db.exists():
-        print("populated", populate(db, a.num_phantoms, a.maps_per_phantom, a.primaries, a.shard, a.num_shards))
-    con = connect(db); requeue_running(con)
-    con.execute("UPDATE runs SET status='pending' WHERE status='failed'"); con.commit()
+    con = connect(db)
+    for pid in mine:
+        for j in range(a.maps_per_phantom):
+            mid = f"s{j:03d}"
+            if con.execute("SELECT 1 FROM runs WHERE phantom_id=? AND map_id=?", (pid, mid)).fetchone():
+                continue
+            add_run(con, pid, mid, "Lu177", seed=900000 + int(pid[1:]) * 1000 + j + 1,
+                    primaries=a.primaries, notes="anchor;stress")
+    requeue_running(con); con.execute("UPDATE runs SET status='pending' WHERE status='failed'"); con.commit()
+    print(f"shard {a.shard}/{a.num_shards} phantoms {mine}")
     t0 = time.time(); done = 0
     while time.time() - t0 < a.budget_h * 3600:
         row = claim_next(con)
