@@ -1,5 +1,5 @@
-# rptdose v0.5.4 | src/rptdose/models/losses.py | file v0.5.4 | SPDX-License-Identifier: MIT
-"""Losses: dose-weighted MSE, beta-NLL (anti-collapse), and physics energy-conservation penalty."""
+# rptdose v0.6.0 | src/rptdose/models/losses.py | file v0.6.0 | SPDX-License-Identifier: MIT
+"""Losses: dose-weighted MSE, inverse-relative-variance MSE, beta-NLL, energy penalty."""
 import torch
 
 def noise_aware_nll(mean, log_var, target, label_rel_unc, eps=1e-6):
@@ -11,6 +11,14 @@ def mse_dose_weighted(mean, target, eps=1e-8):
     w = target.detach() / (target.detach().amax() + eps) + 0.05
     return torch.mean(w * (mean - target) ** 2)
 
+def mse_ivar(mean, target, label_rel_unc, eps=1e-3):
+    """Dose-weighted MSE, down-weighting voxels/samples with high RELATIVE label noise.
+    Enables mixing k=1 (sharp, noisy) and k=6 (smooth, clean) compositions safely."""
+    w = 1.0 / (label_rel_unc ** 2 + eps)
+    w = w / (w.mean() + 1e-12)
+    dw = target.detach() / (target.detach().amax() + 1e-8) + 0.05
+    return torch.mean(w * dw * (mean - target) ** 2)
+
 def beta_nll(mean, log_var, target, label_rel_unc, beta=0.5, eps=1e-6):
     var_m = torch.exp(log_var.clamp(-8, 6)); var_l = (label_rel_unc * target) ** 2
     var_t = var_m + var_l + eps
@@ -20,8 +28,6 @@ def beta_nll(mean, log_var, target, label_rel_unc, beta=0.5, eps=1e-6):
     return torch.mean(w * dw * nll)
 
 def energy_penalty(mean, target, hu_norm, eps=1e-8):
-    """Physics: total deposited energy must match (relative). hu_norm = HU/1000 channel.
-    mass ~ density(HU) * voxel_volume; voxel volume is constant and cancels in the ratio."""
     from ..baselines.core import density_from_hu
     import numpy as np
     hu = hu_norm.detach().cpu().numpy() * 1000.0

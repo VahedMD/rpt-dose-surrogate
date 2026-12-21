@@ -1,5 +1,10 @@
 # Changelog
 
+## [0.6.0] - 2026-12-16
+- G1: nn <= mvsv in soft/lung/bone/interface/low (all below noise floors); HOT deficit
+  (nn 3.68% vs mvsv 1.52%, floor 2.3%) from peak-sharpness shift (k=6 smooth vs anchor sharp blob).
+- Fix: variable k in [1,6] + inverse-relative-variance weighted MSE. Eval prints deconvolved real error.
+
 ## [0.5.5] - 2026-12-16
 - WP3 CONVERGED (tgt_mean 1.344, pred 1.34, val_hot_relerr ~5.9% stable = composed-label noise floor).
 - Fix diagnose: use config_resolved.json (numeric dose_scale) + positivity.

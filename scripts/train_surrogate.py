@@ -1,8 +1,6 @@
-# rptdose v0.5.4 | scripts/train_surrogate.py | file v0.5.4 | SPDX-License-Identifier: MIT
-"""WP3 training v0.5.4.
-Bulletproof target scaling: PRE-FLIGHT measures actual hot-target magnitude and AUTO-CORRECTS
-dose_scale to O(1) (prevents vanishing-gradient MSE). Physics: positivity (softplus) + optional
-energy-conservation penalty. --smoke runs a ~2-minute sanity config before any long run."""
+# rptdose v0.6.0 | scripts/train_surrogate.py | file v0.6.0 | SPDX-License-Identifier: MIT
+"""WP3 training v0.6.0: VARIABLE composition k in [k_min,k_max] (sharp k=1 .. smooth k=6),
+inverse-relative-variance weighting, pre-flight scale guard, positivity, AMP, checkpoint/resume."""
 import argparse, json, pathlib, sys, time
 import numpy as np
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1] / "src"))
@@ -11,16 +9,19 @@ import torch.nn.functional as F
 from rptdose.data.superposition import (phantom_ids, split_phantoms, load_base_maps, compose,
                                        compute_dose_scale)
 from rptdose.models.unet3d import UNet3D
-from rptdose.models.losses import beta_nll, mse_dose_weighted, energy_penalty
+from rptdose.models.losses import beta_nll, mse_dose_weighted, mse_ivar, energy_penalty
 
 class DS(torch.utils.data.Dataset):
-    def __init__(self, data_root, pids, k, n, dose_scale, seed=0):
+    def __init__(self, data_root, pids, k_min, k_max, n, dose_scale, seed=0):
         self.maps = {p: load_base_maps(data_root, p) for p in pids}
-        self.pids = pids; self.k = k; self.n = n; self.scale = float(dose_scale); self.seed = seed
+        self.pids = pids; self.kmin = k_min; self.kmax = k_max
+        self.n = n; self.scale = float(dose_scale); self.seed = seed
     def __len__(self): return self.n
     def __getitem__(self, i):
+        rng = np.random.default_rng(self.seed + i)
         pid = self.pids[i % len(self.pids)]
-        s = compose(self.maps[pid], self.k, np.random.default_rng(self.seed + i))
+        k = int(rng.integers(self.kmin, self.kmax + 1))
+        s = compose(self.maps[pid], k, rng)
         hu = np.clip(s["hu"] / 1000.0, -1, 2)
         act = s["act_frac"] * s["act_frac"].size
         x = np.stack([hu, act], 0).astype(np.float32)
@@ -32,8 +33,7 @@ def hot_target_mean(ds, n=4):
     vals = []
     for i in range(min(n, len(ds))):
         x, y, _ = ds[i]
-        hot = x[1:2] >= 0.5 * x[1:2].max()
-        m = hot & (y > 0.05 * y.max())
+        hot = x[1:2] >= 0.5 * x[1:2].max(); m = hot & (y > 0.05 * y.max())
         if m.any(): vals.append(float(y[m].mean()))
     return float(np.mean(vals)) if vals else 0.0
 
@@ -43,29 +43,28 @@ def main():
     a = ap.parse_args(); cfg = yaml.safe_load(open(a.config))
     if a.smoke:
         cfg["train_samples"] = 32; cfg["val_samples"] = 4; cfg["epochs"] = 3
-        cfg["out"] = str(cfg["out"]) + "_smoke"; print("SMOKE MODE (3 epochs, 32 samples)")
+        cfg["out"] = str(cfg["out"]) + "_smoke"; print("SMOKE MODE")
     dev = "cuda" if torch.cuda.is_available() else "cpu"; amp = (dev == "cuda")
     out = pathlib.Path(cfg["out"]); out.mkdir(parents=True, exist_ok=True)
     ids = phantom_ids(cfg["data_root"]); split = split_phantoms(ids, cfg["val"], cfg["test"], cfg.get("split_seed", 0))
     (out / "split.json").write_text(json.dumps(split, indent=2))
+    kmin = cfg.get("k_min", 1); kmax = cfg.get("k_max", cfg.get("k", 6))
     if isinstance(cfg["dose_scale"], str) and cfg["dose_scale"] == "auto":
-        cfg["dose_scale"] = compute_dose_scale(cfg["data_root"], split["train"], cfg["k"])
-    print("dose_scale (initial):", cfg["dose_scale"])
+        cfg["dose_scale"] = compute_dose_scale(cfg["data_root"], split["train"], kmax)
+    print("dose_scale (initial):", cfg["dose_scale"], "| k range:", kmin, kmax)
 
     def build(scale):
-        tr = DS(cfg["data_root"], split["train"], cfg["k"], cfg["train_samples"], scale)
-        va = DS(cfg["data_root"], split["val"], cfg["k"], cfg["val_samples"], scale, seed=10**6)
+        tr = DS(cfg["data_root"], split["train"], kmin, kmax, cfg["train_samples"], scale)
+        va = DS(cfg["data_root"], split["val"], kmin, kmax, cfg["val_samples"], scale, seed=10**6)
         return tr, va
-    tr, va = build(cfg["dose_scale"])
-    hm = hot_target_mean(tr)
+    tr, va = build(cfg["dose_scale"]); hm = hot_target_mean(tr)
     print(f"PRE-FLIGHT hot target mean = {hm:.6g}")
     if hm > 0 and not (0.2 <= hm <= 5.0):
-        factor = 1.0 / hm; cfg["dose_scale"] = float(cfg["dose_scale"]) * factor
-        print(f"AUTO-CORRECT dose_scale x{factor:.4g} -> {cfg['dose_scale']:.6g}")
+        f = 1.0 / hm; cfg["dose_scale"] = float(cfg["dose_scale"]) * f
+        print(f"AUTO-CORRECT dose_scale x{f:.4g} -> {cfg['dose_scale']:.6g}")
         tr, va = build(cfg["dose_scale"]); hm = hot_target_mean(tr)
-        print(f"PRE-FLIGHT hot target mean (corrected) = {hm:.6g}")
-    if hm <= 0:
-        raise SystemExit("PRE-FLIGHT FAILED: hot target mean is 0 — check dataset/masks.")
+        print(f"PRE-FLIGHT corrected = {hm:.6g}")
+    if hm <= 0: raise SystemExit("PRE-FLIGHT FAILED: hot target mean 0.")
     (out / "config_resolved.json").write_text(json.dumps(cfg, indent=2))
 
     dl = torch.utils.data.DataLoader(tr, batch_size=cfg["batch"], shuffle=True, num_workers=0)
@@ -73,7 +72,7 @@ def main():
     model = UNet3D(base=cfg["base"], dropout=cfg["dropout"]).to(dev)
     opt = torch.optim.AdamW(model.parameters(), lr=cfg["lr"])
     scaler = torch.amp.GradScaler("cuda", enabled=amp)
-    loss_kind = cfg.get("loss", "mse"); beta = cfg.get("beta", 0.5)
+    loss_kind = cfg.get("loss", "mse_ivar"); beta = cfg.get("beta", 0.5)
     positivity = cfg.get("positivity", True); ew = cfg.get("energy_weight", 0.0)
     e0 = 0; step = 0; best = 1e9; ck = out / "ckpt.pt"
     if a.resume and ck.exists():
@@ -87,7 +86,9 @@ def main():
             with torch.amp.autocast("cuda", enabled=amp):
                 mean, lv = model(x)
                 if positivity: mean = F.softplus(mean)
-                loss = mse_dose_weighted(mean, y) if loss_kind == "mse" else beta_nll(mean, lv, y, lu, beta)
+                if loss_kind == "mse": loss = mse_dose_weighted(mean, y)
+                elif loss_kind == "beta_nll": loss = beta_nll(mean, lv, y, lu, beta)
+                else: loss = mse_ivar(mean, y, lu)
                 if ew > 0: loss = loss + ew * energy_penalty(mean, y, x[:, 0])
             scaler.scale(loss).backward()
             scaler.unscale_(opt); torch.nn.utils.clip_grad_norm_(model.parameters(), 1.0)
