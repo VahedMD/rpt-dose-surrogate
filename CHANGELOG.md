@@ -1,5 +1,10 @@
 # Changelog
 
+## [0.6.1] - 2026-12-16
+- v0.6.0 fixed hot (3.68->2.02%) but REGRESSED soft/lung/bone/interface/low (real err 10-16%):
+  full ivar + dose floor 0.05 over-weighted hot ~600x. Fix: mse_balanced (tempered alpha=0.3,
+  floor=0.25). PROCESS FIX: region-stratified validation + COMPOSITE model selection + val_history.
+
 ## [0.6.0] - 2026-12-16
 - G1: nn <= mvsv in soft/lung/bone/interface/low (all below noise floors); HOT deficit
   (nn 3.68% vs mvsv 1.52%, floor 2.3%) from peak-sharpness shift (k=6 smooth vs anchor sharp blob).

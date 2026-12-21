@@ -1,5 +1,6 @@
-# rptdose v0.6.0 | src/rptdose/models/losses.py | file v0.6.0 | SPDX-License-Identifier: MIT
-"""Losses: dose-weighted MSE, inverse-relative-variance MSE, beta-NLL, energy penalty."""
+# rptdose v0.6.1 | src/rptdose/models/losses.py | file v0.6.1 | SPDX-License-Identifier: MIT
+"""Losses. mse_balanced: TEMPERED inverse-relative-variance (alpha) + raised dose floor so
+low-dose interface/lung/bone regions are not starved (v0.6.0 full ivar over-weighted hot ~600x)."""
 import torch
 
 def noise_aware_nll(mean, log_var, target, label_rel_unc, eps=1e-6):
@@ -7,17 +8,21 @@ def noise_aware_nll(mean, log_var, target, label_rel_unc, eps=1e-6):
     var_t = var_m + var_l + eps
     return 0.5 * torch.mean((target - mean) ** 2 / var_t + torch.log(var_t))
 
-def mse_dose_weighted(mean, target, eps=1e-8):
-    w = target.detach() / (target.detach().amax() + eps) + 0.05
+def mse_dose_weighted(mean, target, eps=1e-8, floor=0.05):
+    w = target.detach() / (target.detach().amax() + eps) + floor
     return torch.mean(w * (mean - target) ** 2)
 
 def mse_ivar(mean, target, label_rel_unc, eps=1e-3):
-    """Dose-weighted MSE, down-weighting voxels/samples with high RELATIVE label noise.
-    Enables mixing k=1 (sharp, noisy) and k=6 (smooth, clean) compositions safely."""
-    w = 1.0 / (label_rel_unc ** 2 + eps)
-    w = w / (w.mean() + 1e-12)
+    w = 1.0 / (label_rel_unc ** 2 + eps); w = w / (w.mean() + 1e-12)
     dw = target.detach() / (target.detach().amax() + 1e-8) + 0.05
     return torch.mean(w * dw * (mean - target) ** 2)
+
+def mse_balanced(mean, target, label_rel_unc, alpha=0.3, floor=0.25, eps=1e-3):
+    """alpha=0 -> plain dose-weighted; alpha=1 -> full ivar. floor protects low-dose regions."""
+    wv = (1.0 / (label_rel_unc ** 2 + eps)) ** alpha
+    wv = wv / (wv.mean() + 1e-12)
+    dw = target.detach() / (target.detach().amax() + 1e-8) + floor
+    return torch.mean(wv * dw * (mean - target) ** 2)
 
 def beta_nll(mean, log_var, target, label_rel_unc, beta=0.5, eps=1e-6):
     var_m = torch.exp(log_var.clamp(-8, 6)); var_l = (label_rel_unc * target) ** 2
