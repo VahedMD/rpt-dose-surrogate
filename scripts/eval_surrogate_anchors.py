@@ -17,11 +17,17 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--out", required=True); ap.add_argument("--anchor_root", required=True)
     ap.add_argument("--kernel-dir", required=True); ap.add_argument("--split", default="test")
-    ap.add_argument("--ckpt", default="best.pt"); ap.add_argument("--report", default="outputs/g1_eval.json")
+    ap.add_argument("--ckpt", default="best.pt")
+    ap.add_argument("--phantoms", default=""); ap.add_argument("--report", default="outputs/g1_eval.json")
     a = ap.parse_args()
     out = pathlib.Path(a.out)
     cfg = json.loads((out / "config_resolved.json").read_text())
-    split = json.loads((out / "split.json").read_text()); allowed = set(split[a.split])
+    split = json.loads((out / "split.json").read_text())
+    if a.phantoms:
+        allowed = set(s.strip() for s in a.phantoms.split(",") if s.strip())
+        print("confirmatory phantoms (override):", sorted(allowed))
+    else:
+        allowed = set(split[a.split])
     kd = pathlib.Path(a.kernel_dir)
     kernels = {m: np.load(kd / m / "kernel.npy") for m in ["water", "lung", "bone"]}
     kv = {"soft": kernels["water"], "lung": kernels["lung"], "bone": kernels["bone"]}
