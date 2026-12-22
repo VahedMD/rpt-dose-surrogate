@@ -36,7 +36,12 @@ def predict_uq(model, x, K=30, positivity=True, device="cpu"):
             "ale_std": ale[0, 0].cpu().numpy().astype(np.float32),
             "n_dropout_layers": nd, "K": K}
 
-def sigma_eff(res, floor_frac=0.01):
-    """Total sigma with a relative floor so scores stay finite when heads are untrained."""
-    s = np.sqrt(res["epi_std"] ** 2 + res["ale_std"] ** 2)
+def sigma_eff(res, floor_frac=0.01, use_ale=False):
+    """Sigma for conformal scores. Default EPISTEMIC-ONLY: the aleatoric log_var head is
+    untrained under mse_balanced, so including it would calibrate against noise.
+    Set use_ale=True only after the variance head has been fine-tuned."""
+    v = res["epi_std"] ** 2
+    if use_ale:
+        v = v + res["ale_std"] ** 2
+    s = np.sqrt(v)
     return np.maximum(s, floor_frac * np.maximum(res["mean"], 0.0))
