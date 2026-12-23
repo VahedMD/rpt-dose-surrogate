@@ -1,5 +1,10 @@
 # Changelog
 
+## [0.8.0] - 2026-12-16
+- 3 ensemble members trained (dropout 0, seeds 0/1/2; COMP 0.1274-0.1277). Val anchors p002/p013/p016 done.
+- WP4: ensemble load/predict + DIVERSITY diagnostic; checkpoint selection on HIGH-STAT VAL ANCHORS;
+  ensemble accuracy eval; conformal calibration + coverage now ensemble-based.
+
 ## [0.7.2] - 2026-12-16
 - UQ dropout-0.1 model REGRESSED on anchors (hot 1.62->5.54%, bone 6.82->8.49%): dropout blurs
   sharp peaks; noisy val COMP misleadingly improved. Pivot UQ to deep ensemble of dropout-0 models.
