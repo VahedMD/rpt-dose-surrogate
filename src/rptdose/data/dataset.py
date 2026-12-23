@@ -13,7 +13,10 @@ def load_map(data_root, phantom_id, map_id):
     unc, _ = read_mhd(d / "output_dose_uncertainty.mhd")
     hu, _ = read_mhd(d / "phantom.mhd")
     act, _ = read_mhd(d / "activity.mhd")
-    run = json.loads((d / "run.json").read_text()) if (d / "run.json").exists() else {}
+    run = {}
+    for name in ("run.json", "seed_result.json"):
+        if (d / name).exists():
+            run = json.loads((d / name).read_text()); break
     return {"dose": dose, "unc": unc, "hu": hu, "act": act, "spacing": sp, "run": run}
 
 def iter_maps(data_root, db_name="mc_master.sqlite", status="done"):

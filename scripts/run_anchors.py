@@ -3,7 +3,7 @@
 (e.g. the held-out test phantoms) so evaluation has no train/test leakage.
 Usage: python scripts/run_anchors.py --out outputs/anchors_test --phantoms p010,p013,p017 \
          --maps-per-phantom 3 --primaries 50000000 --shard 0 --num-shards 3"""
-import argparse, time, pathlib, sys
+import argparse, time, pathlib, sys, json
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1] / "src"))
 from rptdose.manifest import connect, add_run, claim_next, requeue_running, set_status
 from rptdose.mc.stress import stress_activity
@@ -45,7 +45,8 @@ def main():
         try:
             res = run_map(out=str(od), primaries=primaries, threads=a.threads, seed=seed,
                           n=a.n, vox_mm=a.vox, hu_path=str(od / "phantom.mhd"), act_path=str(od / "activity.mhd"))
-            set_status(con, rid, "done", res.get("runtime_s")); done += 1
+            set_status(con, rid, "done", res.get("runtime_s"))
+            (od / "run.json").write_text(json.dumps(res, indent=2)); done += 1
             print(f"[{pid}/{mid}] anchor done {res.get('runtime_s',0):.0f}s")
         except Exception as e:
             set_status(con, rid, "failed"); (od / "error.txt").write_text(str(e)); print(f"[{pid}/{mid}] FAILED {e}")

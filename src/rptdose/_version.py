@@ -1,2 +1,2 @@
-# rptdose v0.7.1 | src/rptdose/_version.py | file v0.7.1 | SPDX-License-Identifier: MIT
-__version__ = "0.7.1"
+# rptdose v0.7.2 | src/rptdose/_version.py | file v0.7.2 | SPDX-License-Identifier: MIT
+__version__ = "0.7.2"

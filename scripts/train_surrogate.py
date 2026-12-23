@@ -71,6 +71,9 @@ def main():
 
     dl = torch.utils.data.DataLoader(tr, batch_size=cfg["batch"], shuffle=True, num_workers=0)
     vl = torch.utils.data.DataLoader(va, batch_size=1, shuffle=False, num_workers=0)
+    ts = int(cfg.get("torch_seed", 0))
+    torch.manual_seed(ts); np.random.seed(ts)
+    print("torch_seed:", ts, "| dropout:", cfg["dropout"])
     model = UNet3D(base=cfg["base"], dropout=cfg["dropout"]).to(dev)
     opt = torch.optim.AdamW(model.parameters(), lr=cfg["lr"])
     scaler = torch.amp.GradScaler("cuda", enabled=amp)
@@ -124,6 +127,9 @@ def main():
             best = comp; torch.save({"model": model.state_dict(), "cfg": cfg}, out / "best.pt")
         torch.save({"model": model.state_dict(), "opt": opt.state_dict(), "epoch": ep,
                     "step": step, "best": best, "cfg": cfg}, ck)
+        if (ep + 1) % int(cfg.get("save_every_epochs", 10)) == 0:
+            torch.save({"model": model.state_dict(), "cfg": cfg, "epoch": ep},
+                       out / f"ckpt_ep{ep:03d}.pt")
     print("done; best COMPOSITE", best)
 
 if __name__ == "__main__":

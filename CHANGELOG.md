@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.7.2] - 2026-12-16
+- UQ dropout-0.1 model REGRESSED on anchors (hot 1.62->5.54%, bone 6.82->8.49%): dropout blurs
+  sharp peaks; noisy val COMP misleadingly improved. Pivot UQ to deep ensemble of dropout-0 models.
+- load_map falls back to seed_result.json (fixes KeyError primaries on anchors); run_anchors writes
+  run.json; trainer adds torch_seed (ensembles) + periodic checkpoints (val-anchor selection).
+
 ## [0.7.0] - 2026-12-16
 - G1 CONFIRMED on untouched p020-p022 (max dev-vs-confirm delta 0.07pp -> selection bias negligible).
 - WP4: MC-dropout UQ (BN kept in eval), split-conformal calibration on VAL anchors, coverage eval
