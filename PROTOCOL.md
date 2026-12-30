@@ -1,47 +1,101 @@
-# PROTOCOL v0.4.3 (AMENDED pre-registration — pivot at G1, 2026-12-15)
-## Amendment rationale (data-driven)
-Anchor eval (5e7 primaries, interface-stress): credible multiple-VSV baseline reaches
-lung 5.5% / bone 7.1% / interface 6.4% / hot 1.5% median rel-err vs MC. Hot = MC noise floor.
-Interface/low are low-dose -> higher MC noise; mvsv is at/near the noise floor there.
-=> Accuracy-SUPERIORITY over a credible heterogeneity baseline is NOT establishable.
-=> PIVOT (pre-authorized): headline = calibrated UQ + failure detection (Axis A) + open benchmark (Axis C).
-   Accuracy reframed as EQUIVALENCE to mvsv within MC noise.
+# Analysis Protocol — MC-trained voxel dosimetry surrogate with calibrated uncertainty
+Version 1.0.0 (submission). Companion file: PROTOCOL_AMENDMENTS.md
 
-## Thesis
-Calibrated, failure-aware, MC-trained neural voxel dosimetry for RPT + open therapy-isotope benchmark.
+## 0. Registration status (declaration)
+Registration is RETROSPECTIVE. The protocol and its amendments were developed during the study and
+are documented in a version-controlled repository; `git_decision_timeline.txt` provides dated commit
+evidence for when each decision was made. No claim of prospective registration is made. All post-hoc
+changes are declared in PROTOCOL_AMENDMENTS.md (A1–A15, B1–B5).
 
-## Hypotheses (amended)
-H1 (EQUIVALENCE, secondary): surrogate matches mvsv within region MC noise floor (TOST margin =
-   measured region noise floor) at <=1 s/volume (T4/P100); energy-conservation violation <1%.
-H2 (UQ, PRIMARY): voxel 95% intervals achieve PICP 95+/-2% after split-conformal recalibration on
-   held-out phantoms; coverage propagates to organ/lesion mean dose and DVH metrics; aleatoric (known
-   per-voxel MC noise) and epistemic (model) components empirically separable (noise-injection ablation).
-H3 (FAILURE DETECTION, PRIMARY): predictive uncertainty detects OOD (unseen isotope spectrum /
-   heterogeneity class / anatomy incl. DosePET) with AUROC >= 0.85.
-H4 (BENCHMARK): open therapy-isotope voxel-dosimetry benchmark: >=30 phantoms x >=5 spectra, base maps +
-   high-stat anchors, medium-specific kernels, LDM/DVK/het/mvsv baselines, stratified masks, UQ protocol,
-   per-voxel MC uncertainty, seeds/configs; pip tool + Zenodo DOI + descriptor.
-Supporting (ablation, not headline): cross-isotope interpolation/extrapolation envelope.
+## 1. Objectives and hypotheses
+Reframed (A0) from accuracy-superiority to equivalence + trustworthiness.
+- H1 (primary, equivalence): the surrogate's median relative error is within the regional MC noise
+  floor of the high-statistics reference, and comparable to a credible heterogeneity-corrected
+  analytical baseline (multiple-VSV).
+- H2a (voxel calibration): group-conditional split-conformal voxel intervals achieve PICP 0.95 ± 0.02
+  in every anatomical region.
+- H2b (region-mean calibration): bias-corrected phantom-level conformal intervals achieve coverage
+  >= 0.95 per region.
+- H3 (error-conditional failure detection): a physics-consistency residual discriminates
+  error-causing distribution shift from in-distribution inputs, AUROC >= 0.85, with specificity 1.0
+  on benign shift and sensitivity >= 0.90 at the frozen threshold.
 
-## Design / splits
-Unit = phantom; splits by phantom ID; isotope-held-out and heterogeneity-held-out OOD splits. No leakage.
-Base maps (2e6) = training ingredients via superposition + noise-aware loss; anchors (5e7+) = validation.
+## 2. Data
+- Phantoms: procedural digital phantoms (64^3, 3 mm), tissue classes soft/lung/bone from HU.
+- Reference: GATE/openGATE Monte Carlo, Lu-177.
+  - Training base maps: 20 phantoms (p000–p019) x 30 activity maps = 600 maps, 2x10^6 primaries each.
+  - High-statistics anchors: interface-stress activity, 5x10^7 primaries.
+- Training samples: superposition composition of k base maps, k ~ U{1..6}; label relative uncertainty
+  propagated analytically.
+- Splits (by phantom, seed 0): train 14; val p002/p013/p016; test p004/p006/p019.
 
-## Metrics / stats
-Voxel rel-error/DTA; gamma 3%/3mm & 2%/2mm (WP5); organ/lesion mean bias; DVH Dmean/D70/D90; interface-
-stratified error; energy residual; PICP/MPIW/CWC + reliability; OOD AUROC/AUPRC (DeLong CI); runtime.
-Tests: TOST equivalence vs mvsv (margin=region noise floor); paired bootstrap over phantoms; Wilcoxon;
-Holm multiplicity. Conformal coverage with exchangeability caveat under shift.
+## 3. Regions and metrics
+Regions: soft, lung, bone (HU-based tissue masks); interface (dilated tissue-boundary band);
+hot (activity >= 0.5 max); low (low-uptake, reference > 0). Regions OVERLAP; reported coverages are
+per-region marginal (L2).
+Primary metric: median relative error |pred-ref|/ref within region.
+Secondary: mean bias; paired squared-error difference (see 7).
+Frozen MC noise floors (median relative reference uncertainty, high-stat anchors):
+soft 0.086, lung 0.078, bone 0.083, interface 0.083, hot 0.023, low 0.084.
 
-## Gates
-G1 (amended): surrogate ~= mvsv within noise (TOST) AND <=1 s/volume. (Accuracy-superiority branch CLOSED.)
-G2: PICP 95+/-2% AND OOD AUROC >=0.85. If G2 fails -> conformal-only + honest negative (PMB).
-G3: Phase B re-scope (physical microdosimetry + chain linearity + UQ).
+## 4. Comparators
+LDM (local deposition), DVK (water kernel), het-DVK (density-scaled water kernel),
+multiple-VSV (tissue-specific water/lung/bone kernels). All are our implementations (L7 scope).
 
-## Timestamp
-Freeze this file + timestamp (OSF/Zenodo) BEFORE training. Record region noise floors from
-region_noise_floor.py as the TOST margins.
+## 5. Model
+3D U-Net (base 32), inputs [HU/1000 clipped, activity fraction x N], softplus positivity head.
+Loss mse_balanced: dose weight (target/max + 0.25) x tempered inverse-relative-variance
+(1/(rel_unc^2+1e-3))^0.3. AdamW lr 1e-4, batch 2, 120 epochs, 1024 samples/epoch, AMP.
+Target scaling auto-resolved by pre-flight (dose_scale = 7.4727e13).
+Ensemble: 3 members, torch_seed 0/1/2, dropout 0.0 (A5).
+Checkpoint selection: highest-statistics VAL anchors, composite = mean of six regional medians (A6).
+Frozen ensemble SHA-256 recorded in spec_pathB.json.
 
-## Frozen TOST equivalence margins (measured MC noise floors, 2026-12-15)
-soft 0.086 / lung 0.078 / bone 0.083 / interface 0.083 / hot 0.023 / low 0.084.
-mvsv rel-err ~= 0.67x noise floor in all regions -> mvsv == MC within noise (pivot confirmed).
+## 6. Calibration (all frozen before their evaluation sets)
+- Voxel: sigma = max(ensemble epistemic std, 0.01 x mean); group-conditional conformal quantile qg
+  per region from VAL (21 maps); interval = pred ± qg * sigma.
+- Region-mean: per-region multiplicative correction cf = median(ref_mean/pred_mean); residual
+  quantile qcorr by LEAVE-ONE-PHANTOM-OUT over 24 calibration phantoms (p030–p053);
+  interval = cf*pred_mean ± qcorr * cf*pred_mean.
+- Detector: E = |sum(pred*rho) - sum(mvsv*rho)| / sum(mvsv*rho), rho = density(HU);
+  D = |E - median_ref(E)| (TWO-SIDED, A14); tau = order statistic ceil((n+1)*0.95) over the same 24
+  phantoms. Frozen: median 0.048885189, tau 0.002288283.
+All quantiles use the finite-sample conformal order statistic (B5).
+
+## 7. Analysis
+- Deconvolved "real error": sqrt(max((obs/0.674)^2 - floor^2, 0)); Gaussian approximation (L6).
+- Coverage CIs: Clopper–Pearson exact, phantoms as independent units for H2b.
+- SECONDARY, POST-HOC: noise-cancelling paired comparison. For reference MC = t + eps with E[eps]=0,
+  E[(a-MC)^2 - (b-MC)^2] = (a-t)^2 - (b-t)^2, so reference noise cancels in expectation. Bootstrap
+  over phantoms (5000 resamples) for CIs. Declared exploratory; does not replace H1.
+- H3 labels from MC-verified error amplification: harmful >= 1.5x, benign <= 1.15x (frozen).
+
+## 8. Evaluation sets and roles (ledger)
+DEV p004/p006/p019 — model/loss and OOD-score development (not confirmatory).
+VAL p002/p013/p016 — checkpoint selection; voxel conformal calibration.
+CAL p030–p053 (24) — Path B region-mean and detector calibration.
+p020–p022 — H1 confirmation, single model v0.6.1.
+A p023–p025 — H1/H2a ensemble confirmation; H2b exploratory (pre-bias-correction).
+B p026–p028 — H2b underpowered (3 phantoms); H3 pre-amendment; transportability ablation.
+C p060–p062 — H3 DEFINITIVE (Path B); H1/H2a replication.
+D p070–p089 (20) — H2b DEFINITIVE; H1/H2a replication; paired-MSE secondary.
+Primary accuracy set = D, chosen for POWER (20 independent phantoms), not on results; all sets reported.
+No tuning was performed on any evaluation set after its declared one-shot analysis.
+
+## 9. Decision rules
+H1: |median rel-err(nn) - median rel-err(mvsv)| small and both below regional floors.
+H2a: PICP in [0.93, 0.97] in all six regions.
+H2b: coverage >= 0.95 per region, reported with exact CIs and exceedance magnitude.
+H3: AUROC >= 0.85 AND specificity 1.0 AND sensitivity >= 0.90 at frozen tau. If a single harmful
+    shift type evades detection, report it as the sensitivity limit; do NOT move tau.
+No multiplicity adjustment (L8).
+
+## 10. Limitations
+L1 voxel conformal marginal; within-map correlation -> approximate guarantee.
+L2 overlapping regions; deployment requires a partition/priority rule.
+L3 soft-tissue region-mean coverage below nominal; exceedance magnitude reported.
+L4 interface region-mean passes with ~1.5% headroom (fragile).
+L5 H3 shuffle detected 2/3; shift harmfulness is phantom-dependent (metal 2.55x -> 1.17x).
+L6 Gaussian deconvolution approximation.
+L7 phantom-only; single training isotope; comparators are our implementations.
+L8 no formal multiplicity adjustment.
