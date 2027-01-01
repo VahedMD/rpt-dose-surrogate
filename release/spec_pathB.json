@@ -1,0 +1,75 @@
+{
+  "amendment": "Path B: phantom-level exchangeability, 24 calibration phantoms p030-p053",
+  "utc": "2026-12-30T03:51:05.302401+00:00",
+  "n_cal_phantoms": 24,
+  "cal_phantoms": [
+    "p030",
+    "p031",
+    "p032",
+    "p033",
+    "p034",
+    "p035",
+    "p036",
+    "p037",
+    "p038",
+    "p039",
+    "p040",
+    "p041",
+    "p042",
+    "p043",
+    "p044",
+    "p045",
+    "p046",
+    "p047",
+    "p048",
+    "p049",
+    "p050",
+    "p051",
+    "p052",
+    "p053"
+  ],
+  "detector": {
+    "statistic": "D=|E-median_ref(E)| (two-sided)",
+    "median_ref_E": 0.04888518941990811,
+    "tau95": 0.002288283044924601,
+    "flag_rule": "D>tau95"
+  },
+  "region_mean": {
+    "cf": {
+      "soft": 0.977546283650729,
+      "lung": 0.9661639074095066,
+      "bone": 0.9817659155956994,
+      "interface": 0.9689357209008893,
+      "hot": 1.0016686305532185,
+      "low": 0.9702293050286942
+    },
+    "qcorr": {
+      "soft": 0.0007775084469696434,
+      "lung": 0.013574812297715585,
+      "bone": 0.0028616384514556768,
+      "interface": 0.010823120822309394,
+      "hot": 0.003364595804311907,
+      "low": 0.0048124728349533755
+    },
+    "fit": "median ratio + leave-one-PHANTOM-out"
+  },
+  "voxel_qg": {
+    "soft": 14.487404823303223,
+    "lung": 12.61843204498291,
+    "bone": 6.9067463874816895,
+    "interface": 12.035480499267578,
+    "hot": 3.86946964263916,
+    "low": 13.468173027038574
+  },
+  "voxel_qg_source": "VAL21 (unchanged, validated twice)",
+  "amp_thresholds": {
+    "harmful": 1.5,
+    "benign": 1.15
+  },
+  "ensemble_sha256": [
+    "97c1cbd76c0ce0e428777d39b61c22f56ed327096161608a227fce2e2de5f443",
+    "5e6a89d9a4b3632705ccb8ca7a2d25840d5278aeb8d390f3c3884fad649d442f",
+    "202ede92917dfafe552cc15cc9416a8d0e015e2cbc1a4c2a54b73483215b4087"
+  ],
+  "frozen_before_test": true
+}

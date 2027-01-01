@@ -1,0 +1,46 @@
+{
+  "F2_accuracy.pdf": {
+    "bytes": 15254,
+    "sha256": "562fd8357bf5c8187853532387d5cbfffbc15455823b88152a7ee4312a84bb61"
+  },
+  "F2_accuracy.png": {
+    "bytes": 62130,
+    "sha256": "46ade4edad5cf50c67a30a683cfd909129f9f7a3be8059702902fcc792bab40a"
+  },
+  "F3_picp.pdf": {
+    "bytes": 16628,
+    "sha256": "f8f98a5e40ec8a78101f7d16b6ddf29dce318728cc080f863f934c9caaf1a870"
+  },
+  "F3_picp.png": {
+    "bytes": 69267,
+    "sha256": "f80db33a91edff98ca73fbd155e0a1dc37dac5717ff9bab3f39db74a1135f745"
+  },
+  "F4_regionmean.pdf": {
+    "bytes": 15938,
+    "sha256": "dd35420d09d9208bb642d2c6313621bf0e532aaea7458b7563a1b8b8378c603e"
+  },
+  "F4_regionmean.png": {
+    "bytes": 59646,
+    "sha256": "8a1be6208335c8f79c331b3069f900fd7341a565addb69cbf75d8b7d4fbc5d53"
+  },
+  "F5_ood.pdf": {
+    "bytes": 20130,
+    "sha256": "f420d0f2b7d56ab719ef8f786b38126b795d1b41e828c11fa66ab34121122368"
+  },
+  "F5_ood.png": {
+    "bytes": 123354,
+    "sha256": "843cde1e3430cc599ab9ed2b4494be4dc7c0ca4e622894e854112e0413a19f0a"
+  },
+  "git_decision_timeline.txt": {
+    "bytes": 1996,
+    "sha256": "96bdef89f7e5ea4591164bff43543364895c1081e956aa9f0cec37e8a6130364"
+  },
+  "paper_results.json": {
+    "bytes": 44911,
+    "sha256": "634cad7f4c67b12553584502c1ab152ffccda972f96f1942bee619a8278720fa"
+  },
+  "release_manifest.json": {
+    "bytes": 1425,
+    "sha256": "102d45f087b1033fe8128cccc0871640ba24868eaa7a4093e8caadca475f7711"
+  }
+}
